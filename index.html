@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Guitar Tuner</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        [hidden] { display: none !important; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #0d0d1a;
+            color: #ddd;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .app {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 22px;
+            padding: 40px 20px;
+            max-width: 380px;
+            width: 100%;
+        }
+
+        h1 {
+            font-size: 1.4rem;
+            font-weight: 300;
+            letter-spacing: 7px;
+            text-transform: uppercase;
+            color: #606080;
+        }
+
+        .meter-svg {
+            width: 300px;
+            height: 175px;
+            overflow: visible;
+        }
+
+        .note-display {
+            text-align: center;
+            min-height: 110px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #note-name {
+            font-size: 5.5rem;
+            font-weight: 700;
+            line-height: 1;
+            letter-spacing: -2px;
+            color: #2a2a42;
+            transition: color 0.12s;
+        }
+
+        #note-name.in-tune { color: #2ecc71; }
+        #note-name.close   { color: #f1c40f; }
+        #note-name.off     { color: #e74c3c; }
+
+        #freq-display {
+            font-size: 1rem;
+            color: #404060;
+            margin-top: 6px;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: 1px;
+        }
+
+        #cents-display {
+            font-size: 0.9rem;
+            color: #505070;
+            margin-top: 4px;
+            min-height: 1.4em;
+        }
+
+        .divider {
+            width: 100%;
+            height: 1px;
+            background: #1a1a2e;
+        }
+
+        .strings-section {
+            text-align: center;
+            width: 100%;
+        }
+
+        .strings-label {
+            font-size: 0.65rem;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+            color: #303050;
+            margin-bottom: 12px;
+        }
+
+        .strings {
+            display: flex;
+            justify-content: center;
+            gap: 22px;
+        }
+
+        .string-ref {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+        }
+
+        .string-name {
+            font-size: 1.15rem;
+            font-weight: 600;
+            color: #8080a8;
+        }
+
+        .string-oct {
+            font-size: 0.6rem;
+            color: #404060;
+            margin-top: -2px;
+            display: none;
+        }
+
+        #tuning-strings.show-octave .string-oct {
+            display: block;
+        }
+
+        .octave-toggle {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            font-size: 0.68rem;
+            color: #505070;
+            margin-bottom: 12px;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .octave-toggle input {
+            cursor: pointer;
+        }
+
+        .string-hz {
+            font-size: 0.6rem;
+            color: #303050;
+        }
+
+        .tuning-controls {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+
+        .tuning-controls select {
+            background: #12121f;
+            color: #8888bb;
+            border: 1px solid #222240;
+            border-radius: 8px;
+            padding: 7px 10px;
+            font-size: 0.78rem;
+            font-family: inherit;
+            cursor: pointer;
+        }
+
+        .tuning-controls select:hover {
+            border-color: #4a4a7a;
+        }
+
+        .custom-string select {
+            background: #12121f;
+            color: #8080a8;
+            border: 1px solid #222240;
+            border-radius: 6px;
+            font-size: 0.7rem;
+            font-family: inherit;
+            padding: 3px 2px;
+            width: 52px;
+            cursor: pointer;
+        }
+
+        .custom-string {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+        }
+
+        #start-btn {
+            padding: 13px 44px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            background: transparent;
+            color: #555575;
+            border: 1px solid #222240;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        #start-btn:hover {
+            border-color: #4a4a7a;
+            color: #8888bb;
+            background: #12121f;
+        }
+
+        #start-btn.listening {
+            border-color: #1f4a1f;
+            color: #3a8a5a;
+            background: #0a1a0a;
+        }
+
+        #status {
+            font-size: 0.78rem;
+            color: #303050;
+            min-height: 1.2em;
+        }
+    </style>
+</head>
+<body>
+<div class="app">
+    <h1>Guitar Tuner</h1>
+
+    <svg class="meter-svg" viewBox="0 0 300 175">
+        <!-- Background arc -->
+        <path d="M 20,155 A 130,130 0 0,1 280,155"
+              fill="none" stroke="#141428" stroke-width="26" stroke-linecap="round"/>
+
+        <!-- Coloured zones: flat-far red, flat-near yellow, green, sharp-near yellow, sharp-far red -->
+        <!-- Angles from center (150,155): left=180°, top=270°, right=360°
+             Zone boundaries at ±30¢ (216°/324°) and ±10¢ (252°/288°) -->
+        <path d="M 20,155 A 130,130 0 0,1 44.8,78.6"    fill="none" stroke="#3a1010" stroke-width="26"/>
+        <path d="M 44.8,78.6 A 130,130 0 0,1 109.8,31.4" fill="none" stroke="#3a2a08" stroke-width="26"/>
+        <path d="M 109.8,31.4 A 130,130 0 0,1 190.2,31.4" fill="none" stroke="#0a2a0a" stroke-width="26"/>
+        <path d="M 190.2,31.4 A 130,130 0 0,1 255.2,78.6" fill="none" stroke="#3a2a08" stroke-width="26"/>
+        <path d="M 255.2,78.6 A 130,130 0 0,1 280,155"   fill="none" stroke="#3a1010" stroke-width="26"/>
+
+        <!-- Centre tick at 0¢ -->
+        <line x1="150" y1="37" x2="150" y2="20" stroke="#222240" stroke-width="2"/>
+
+        <!-- Flat / sharp labels -->
+        <text x="5"   y="178" fill="#282840" font-size="13" font-family="sans-serif">&#9837;</text>
+        <text x="279" y="178" fill="#282840" font-size="13" font-family="sans-serif">&#9839;</text>
+
+        <!-- Needle (points straight up = in tune) -->
+        <g id="needle-group">
+            <line x1="150" y1="155" x2="150" y2="36"
+                  stroke="#b0b0d0" stroke-width="2.5" stroke-linecap="round"/>
+        </g>
+
+        <!-- Pivot -->
+        <circle cx="150" cy="155" r="7" fill="#b0b0d0"/>
+        <circle cx="150" cy="155" r="3" fill="#0d0d1a"/>
+    </svg>
+
+    <div class="note-display">
+        <div id="note-name">--</div>
+        <div id="freq-display">-- Hz</div>
+        <div id="cents-display"></div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="strings-section">
+        <div class="tuning-controls">
+            <select id="tuning-select"></select>
+            <select id="capo-select"></select>
+        </div>
+        <div class="strings-label" id="custom-label" hidden>Set Open Strings</div>
+        <div class="strings" id="custom-strings" hidden></div>
+        <div class="strings-label">Strings With Capo</div>
+        <label class="octave-toggle">
+            <input type="checkbox" id="octave-toggle"> Show Octave
+        </label>
+        <div class="strings" id="tuning-strings"></div>
+    </div>
+
+    <button id="start-btn">Start Tuning</button>
+    <div id="status">Click to enable microphone</div>
+</div>
+
+<script>
+const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+
+const el = {
+    note:    document.getElementById('note-name'),
+    freq:    document.getElementById('freq-display'),
+    cents:   document.getElementById('cents-display'),
+    needle:  document.getElementById('needle-group'),
+    btn:     document.getElementById('start-btn'),
+    status:  document.getElementById('status'),
+    tuningSelect: document.getElementById('tuning-select'),
+    capoSelect:   document.getElementById('capo-select'),
+    tuningStrings: document.getElementById('tuning-strings'),
+    customLabel:   document.getElementById('custom-label'),
+    customStrings: document.getElementById('custom-strings'),
+    octaveToggle:  document.getElementById('octave-toggle'),
+};
+
+// ---------- Tuning / capo reference ----------
+
+// Open-string MIDI numbers for standard EADGBE (low to high)
+const STANDARD_MIDI = [40, 45, 50, 55, 59, 64];
+const STRING_LABELS = ['6th', '5th', '4th', '3rd', '2nd', '1st'];
+
+// Each tuning is a per-string semitone offset from standard, low to high
+const TUNINGS = {
+    'Standard':                    [0, 0, 0, 0, 0, 0],
+    'Drop D':                      [-2, 0, 0, 0, 0, 0],
+    'Eb Standard (Half Step Down)':[-1, -1, -1, -1, -1, -1],
+    'Drop C#':                     [-3, -1, -1, -1, -1, -1],
+    'D Standard (Whole Step Down)':[-2, -2, -2, -2, -2, -2],
+    'Drop C':                      [-4, -2, -2, -2, -2, -2],
+    'C# Standard':                 [-3, -3, -3, -3, -3, -3],
+    'Drop B':                      [-5, -3, -3, -3, -3, -3],
+    'C Standard':                  [-4, -4, -4, -4, -4, -4],
+    'Drop Bb':                     [-6, -4, -4, -4, -4, -4],
+    'B Standard':                  [-5, -5, -5, -5, -5, -5],
+    'Bb Standard':                 [-6, -6, -6, -6, -6, -6],
+};
+
+const CUSTOM = 'Custom';
+let customMidi = STANDARD_MIDI.slice(); // user-editable open-string pitches
+
+function populateSelects() {
+    for (const name of [...Object.keys(TUNINGS), CUSTOM]) {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        el.tuningSelect.appendChild(opt);
+    }
+    for (let fret = 0; fret <= 12; fret++) {
+        const opt = document.createElement('option');
+        opt.value = fret;
+        opt.textContent = fret === 0 ? 'No Capo' : `Capo Fret ${fret}`;
+        el.capoSelect.appendChild(opt);
+    }
+}
+
+function renderCustomStrings() {
+    el.customStrings.innerHTML = '';
+    customMidi.forEach((midi, i) => {
+        const name   = NOTE_NAMES[((midi % 12) + 12) % 12];
+        const octave = Math.floor(midi / 12) - 1;
+
+        const box = document.createElement('div');
+        box.className = 'custom-string';
+
+        const noteSelect = document.createElement('select');
+        NOTE_NAMES.forEach(n => {
+            const opt = document.createElement('option');
+            opt.value = n;
+            opt.textContent = n;
+            if (n === name) opt.selected = true;
+            noteSelect.appendChild(opt);
+        });
+
+        const octSelect = document.createElement('select');
+        for (let o = 0; o <= 6; o++) {
+            const opt = document.createElement('option');
+            opt.value = o;
+            opt.textContent = o;
+            if (o === octave) opt.selected = true;
+            octSelect.appendChild(opt);
+        }
+
+        const update = () => {
+            const noteIdx = NOTE_NAMES.indexOf(noteSelect.value);
+            const oct     = parseInt(octSelect.value, 10);
+            customMidi[i] = noteIdx + (oct + 1) * 12;
+            renderTuningStrings();
+        };
+        noteSelect.addEventListener('change', update);
+        octSelect.addEventListener('change', update);
+
+        box.appendChild(noteSelect);
+        box.appendChild(octSelect);
+        el.customStrings.appendChild(box);
+    });
+}
+
+function renderTuningStrings() {
+    const isCustom = el.tuningSelect.value === CUSTOM;
+    const capoFret = parseInt(el.capoSelect.value, 10);
+
+    el.customLabel.hidden   = !isCustom;
+    el.customStrings.hidden = !isCustom;
+
+    el.tuningStrings.innerHTML = '';
+    STANDARD_MIDI.forEach((baseMidi, i) => {
+        const openMidi = isCustom ? customMidi[i] : baseMidi + TUNINGS[el.tuningSelect.value][i];
+        const midi     = openMidi + capoFret;
+        const name     = NOTE_NAMES[((midi % 12) + 12) % 12];
+        const octave   = Math.floor(midi / 12) - 1;
+
+        const box = document.createElement('div');
+        box.className = 'string-ref';
+        box.innerHTML = `
+            <div class="string-hz">${STRING_LABELS[i]}</div>
+            <div class="string-name">${name}</div>
+            <div class="string-oct">${octave}</div>
+        `;
+        el.tuningStrings.appendChild(box);
+    });
+}
+
+populateSelects();
+el.tuningSelect.addEventListener('change', () => {
+    if (el.tuningSelect.value === CUSTOM) renderCustomStrings();
+    renderTuningStrings();
+});
+el.capoSelect.addEventListener('change', renderTuningStrings);
+el.octaveToggle.addEventListener('change', () => {
+    el.tuningStrings.classList.toggle('show-octave', el.octaveToggle.checked);
+});
+renderTuningStrings();
+
+let audioCtx = null, analyser = null, stream = null;
+let rafId = null, running = false, frameN = 0;
+let smoothFreq = null, needleCents = 0;
+let freqHistory = [];
+
+// ---------- Pitch detection (autocorrelation) ----------
+
+function detectPitch(buf, sr) {
+    const n = buf.length;
+
+    // Bail on silence
+    let rms = 0;
+    for (let i = 0; i < n; i++) rms += buf[i] * buf[i];
+    rms = Math.sqrt(rms / n);
+    if (rms < 0.01) return null;
+
+    // Hann window: reduces edge artefacts that otherwise make the
+    // correlation peak wobble by a sample or two between frames
+    const windowed = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+        const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (n - 1));
+        windowed[i] = buf[i] * w;
+    }
+
+    const lagMin = Math.floor(sr / 1200); // ~37 @ 44100 Hz
+    const lagMax = Math.min(n - 1, Math.ceil(sr / 60)); // ~735
+
+    // Compute autocorrelation over guitar-relevant lag range
+    const corr = new Float32Array(lagMax + 1);
+    for (let lag = lagMin; lag <= lagMax; lag++) {
+        let s = 0;
+        const lim = n - lag;
+        for (let i = 0; i < lim; i++) s += windowed[i] * windowed[i + lag];
+        corr[lag] = s;
+    }
+
+    // Skip initial descending section (remove DC / sub-period artefacts)
+    let d = lagMin;
+    while (d < lagMax && corr[d] >= corr[d + 1]) d++;
+
+    // Find global peak
+    let best = -Infinity, bestLag = -1;
+    for (let lag = d; lag <= lagMax; lag++) {
+        if (corr[lag] > best) { best = corr[lag]; bestLag = lag; }
+    }
+
+    if (bestLag < 0) return null;
+
+    // Quality gate: peak must be at least 20% of signal power
+    if (best < rms * rms * n * 0.2) return null;
+
+    // Prefer the first strong local peak over a taller, later one — a
+    // harmonic peak past the fundamental can outscore it and flip the
+    // detected octave from frame to frame
+    const peakThreshold = best * 0.85;
+    for (let lag = d; lag <= bestLag; lag++) {
+        if (corr[lag] >= peakThreshold && corr[lag] >= corr[lag - 1] && corr[lag] >= corr[lag + 1]) {
+            bestLag = lag;
+            best = corr[lag];
+            break;
+        }
+    }
+
+    // Sub-sample accuracy via parabolic interpolation
+    let T = bestLag;
+    if (T > lagMin && T < lagMax) {
+        const y1 = corr[T - 1], y2 = corr[T], y3 = corr[T + 1];
+        const a = (y1 + y3 - 2 * y2) / 2;
+        const b = (y3 - y1) / 2;
+        if (a < 0) T -= b / (2 * a);
+    }
+
+    return sr / T;
+}
+
+// ---------- Note mapping ----------
+
+function freqToNote(f) {
+    const n    = 12 * Math.log2(f / 440) + 69;
+    const midi = Math.round(n);
+    const c    = Math.round((n - midi) * 100);
+    return {
+        name:   NOTE_NAMES[((midi % 12) + 12) % 12],
+        octave: Math.floor(midi / 12) - 1,
+        cents:  c,
+    };
+}
+
+// ---------- UI helpers ----------
+
+function setNeedle(c) {
+    // ±50¢ maps to ±90° rotation around pivot (150, 155)
+    const angle = Math.max(-90, Math.min(90, c * 1.8));
+    el.needle.setAttribute('transform', `rotate(${angle.toFixed(2)}, 150, 155)`);
+}
+
+function clearDisplay() {
+    el.note.textContent = '--';
+    el.note.className   = '';
+    el.freq.textContent = '-- Hz';
+    el.cents.textContent = '';
+}
+
+// ---------- Main audio loop ----------
+
+function loop() {
+    rafId = requestAnimationFrame(loop);
+
+    // Process every 3rd frame (~20 Hz analysis rate)
+    if (++frameN % 3 !== 0) return;
+
+    const buf = new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(buf);
+
+    const f = detectPitch(buf, audioCtx.sampleRate);
+
+    if (f && f > 60 && f < 1400) {
+        // Median-of-3 kills single-frame outliers (e.g. an occasional
+        // ±1-sample lag pick) before they reach the smoothing filter
+        freqHistory.push(f);
+        if (freqHistory.length > 3) freqHistory.shift();
+        const medianFreq = freqHistory.length === 3
+            ? [...freqHistory].sort((a, b) => a - b)[1]
+            : f;
+
+        smoothFreq = smoothFreq == null ? medianFreq : smoothFreq * 0.8 + medianFreq * 0.2;
+
+        const note = freqToNote(smoothFreq);
+
+        el.note.textContent = note.name + note.octave;
+        el.freq.textContent = smoothFreq.toFixed(1) + ' Hz';
+
+        const abs = Math.abs(note.cents);
+        if (abs <= 5) {
+            el.note.className   = 'in-tune';
+            el.cents.textContent = 'In Tune ✓';
+        } else if (abs <= 20) {
+            el.note.className   = 'close';
+            el.cents.textContent = note.cents > 0 ? `+${note.cents}¢ sharp` : `${note.cents}¢ flat`;
+        } else {
+            el.note.className   = 'off';
+            el.cents.textContent = note.cents > 0 ? `+${note.cents}¢ sharp` : `${note.cents}¢ flat`;
+        }
+
+        // Smooth needle toward detected cents
+        needleCents = needleCents * 0.7 + note.cents * 0.3;
+    } else {
+        smoothFreq = null;
+        freqHistory = [];
+        needleCents *= 0.85; // drift back to centre
+        if (Math.abs(needleCents) < 0.5) {
+            needleCents = 0;
+            clearDisplay();
+        }
+    }
+
+    setNeedle(needleCents);
+}
+
+// ---------- Controls ----------
+
+async function startTuning() {
+    try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 4096;
+        analyser.smoothingTimeConstant = 0;
+
+        audioCtx.createMediaStreamSource(stream).connect(analyser);
+
+        running = true;
+        frameN  = 0;
+        el.btn.textContent = 'Stop';
+        el.btn.classList.add('listening');
+        el.status.textContent = 'Listening — play a note';
+        loop();
+    } catch (err) {
+        el.status.textContent = 'Mic error: ' + err.message;
+    }
+}
+
+function stopTuning() {
+    running = false;
+    if (rafId)   { cancelAnimationFrame(rafId); rafId = null; }
+    if (stream)  { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    if (audioCtx){ audioCtx.close(); audioCtx = null; }
+    analyser = null; smoothFreq = null; needleCents = 0; freqHistory = [];
+
+    el.btn.textContent = 'Start Tuning';
+    el.btn.classList.remove('listening');
+    el.status.textContent = 'Click to enable microphone';
+    clearDisplay();
+    setNeedle(0);
+}
+
+el.btn.addEventListener('click', () => running ? stopTuning() : startTuning());
+</script>
+</body>
+</html>

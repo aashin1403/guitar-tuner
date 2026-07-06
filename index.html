@@ -190,7 +190,7 @@
             gap: 4px;
         }
 
-        #start-btn {
+        .action-btn {
             padding: 13px 44px;
             font-size: 0.85rem;
             font-weight: 600;
@@ -204,13 +204,13 @@
             transition: all 0.2s ease;
         }
 
-        #start-btn:hover {
+        .action-btn:hover {
             border-color: #4a4a7a;
             color: #8888bb;
             background: #12121f;
         }
 
-        #start-btn.listening {
+        .action-btn.listening {
             border-color: #1f4a1f;
             color: #3a8a5a;
             background: #0a1a0a;
@@ -221,12 +221,80 @@
             color: #303050;
             min-height: 1.2em;
         }
+
+        .tabs {
+            display: flex;
+            gap: 8px;
+        }
+
+        .tab-btn {
+            background: transparent;
+            color: #555575;
+            border: 1px solid #222240;
+            border-radius: 20px;
+            padding: 6px 18px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            cursor: pointer;
+            font-family: inherit;
+        }
+
+        .tab-btn:hover {
+            border-color: #4a4a7a;
+            color: #8888bb;
+        }
+
+        .tab-btn.active {
+            border-color: #3a3a6a;
+            color: #b0b0d0;
+            background: #12121f;
+        }
+
+        .tab-panel {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 22px;
+            width: 100%;
+        }
+
+        .bpm-display {
+            text-align: center;
+        }
+
+        #bpm-value {
+            font-size: 4.5rem;
+            font-weight: 700;
+            color: #8080a8;
+            line-height: 1;
+        }
+
+        .bpm-unit {
+            font-size: 0.8rem;
+            color: #404060;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        #bpm-slider {
+            width: 100%;
+            accent-color: #4a4a7a;
+            cursor: pointer;
+        }
     </style>
 </head>
 <body>
 <div class="app">
     <h1>Guitar Tuner</h1>
 
+    <div class="tabs">
+        <button class="tab-btn active" data-tab="tuner-tab">Tuner</button>
+        <button class="tab-btn" data-tab="metronome-tab">Metronome</button>
+    </div>
+
+    <div class="tab-panel" id="tuner-tab">
     <svg class="meter-svg" viewBox="0 0 300 175">
         <!-- Background arc -->
         <path d="M 20,155 A 130,130 0 0,1 280,155"
@@ -281,8 +349,18 @@
         <div class="strings" id="tuning-strings"></div>
     </div>
 
-    <button id="start-btn">Start Tuning</button>
+    <button id="start-btn" class="action-btn">Start Tuning</button>
     <div id="status">Click to enable microphone</div>
+    </div>
+
+    <div class="tab-panel" id="metronome-tab" hidden>
+        <div class="bpm-display">
+            <span id="bpm-value">120</span>
+            <div class="bpm-unit">BPM</div>
+        </div>
+        <input type="range" id="bpm-slider" min="40" max="240" value="120">
+        <button id="metro-btn" class="action-btn">Start Metronome</button>
+    </div>
 </div>
 
 <script>
@@ -301,7 +379,80 @@ const el = {
     customLabel:   document.getElementById('custom-label'),
     customStrings: document.getElementById('custom-strings'),
     octaveToggle:  document.getElementById('octave-toggle'),
+    bpmSlider: document.getElementById('bpm-slider'),
+    bpmValue:  document.getElementById('bpm-value'),
+    metroBtn:  document.getElementById('metro-btn'),
 };
+
+// ---------- Tabs ----------
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach(p => p.hidden = true);
+        btn.classList.add('active');
+        document.getElementById(btn.dataset.tab).hidden = false;
+    });
+});
+
+// ---------- Metronome ----------
+
+let metroCtx = null, metroTimer = null, metroRunning = false, bpm = 120;
+
+let playCtx = null;
+function playNote(midi) {
+    if (!playCtx) playCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const freq = 440 * Math.pow(2, (midi - 69) / 12);
+    const t = playCtx.currentTime;
+    const osc = playCtx.createOscillator();
+    const gain = playCtx.createGain();
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.25, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 1.2);
+    osc.connect(gain).connect(playCtx.destination);
+    osc.start(t);
+    osc.stop(t + 1.2);
+}
+
+function metroClick() {
+    if (!metroCtx) metroCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const t = metroCtx.currentTime;
+    const osc = metroCtx.createOscillator();
+    const gain = metroCtx.createGain();
+    osc.frequency.value = 1000;
+    gain.gain.setValueAtTime(0.3, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    osc.connect(gain).connect(metroCtx.destination);
+    osc.start(t);
+    osc.stop(t + 0.05);
+}
+
+// ponytail: setInterval drifts under load; swap for a Web Audio lookahead
+// scheduler if the metronome needs to stay tight over long sessions
+function restartMetroTimer() {
+    clearInterval(metroTimer);
+    metroTimer = setInterval(metroClick, 60000 / bpm);
+}
+
+el.bpmSlider.addEventListener('input', () => {
+    bpm = parseInt(el.bpmSlider.value, 10);
+    el.bpmValue.textContent = bpm;
+    if (metroRunning) restartMetroTimer();
+});
+
+el.metroBtn.addEventListener('click', () => {
+    metroRunning = !metroRunning;
+    if (metroRunning) {
+        metroClick();
+        restartMetroTimer();
+        el.metroBtn.textContent = 'Stop';
+        el.metroBtn.classList.add('listening');
+    } else {
+        clearInterval(metroTimer);
+        el.metroBtn.textContent = 'Start Metronome';
+        el.metroBtn.classList.remove('listening');
+    }
+});
 
 // ---------- Tuning / capo reference ----------
 
@@ -401,11 +552,14 @@ function renderTuningStrings() {
 
         const box = document.createElement('div');
         box.className = 'string-ref';
+        box.style.cursor = 'pointer';
+        box.title = `Play ${name}${octave}`;
         box.innerHTML = `
             <div class="string-hz">${STRING_LABELS[i]}</div>
             <div class="string-name">${name}</div>
             <div class="string-oct">${octave}</div>
         `;
+        box.addEventListener('click', () => playNote(midi));
         el.tuningStrings.appendChild(box);
     });
 }
